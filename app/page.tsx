@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Motion from "./motion";
 
 type GitHubEvent = {
   type: string;
@@ -86,7 +87,7 @@ async function getCurrentProjects(): Promise<CurrentProject[]> {
     const focusProject = recentProjects[0];
 
     if (!focusProject) {
-      return [];
+      return getRecentlyPushedProjects();
     }
 
     try {
@@ -121,6 +122,77 @@ async function getCurrentProjects(): Promise<CurrentProject[]> {
   }
 }
 
+type GitHubRepository = {
+  name: string;
+  full_name: string;
+  description: string | null;
+  pushed_at: string;
+  fork: boolean;
+};
+
+// The public events feed often leaves out pushes, so fall back to the
+// repositories GitHub says were pushed to most recently, counting only my
+// own commits from the last 30 days.
+async function getRecentlyPushedProjects(): Promise<CurrentProject[]> {
+  try {
+    const response = await fetch(
+      "https://api.github.com/users/aunncodes/repos?sort=pushed&per_page=10",
+      {
+        headers: githubHeaders,
+        next: {
+          revalidate: 3600,
+        },
+      },
+    );
+
+    if (!response.ok) {
+      console.error(`GitHub API returned ${response.status}`);
+      return [];
+    }
+
+    const repositories = ((await response.json()) as GitHubRepository[])
+      .filter((repository) => !repository.fork && repository.name !== "aunncodes")
+      .slice(0, 3);
+
+    const since = new Date(Date.now() - 30 * 86_400_000).toISOString();
+
+    return await Promise.all(
+      repositories.map(async (repository) => {
+        let commits = 0;
+
+        try {
+          const commitsResponse = await fetch(
+            `https://api.github.com/repos/${repository.full_name}/commits?author=aunncodes&since=${since}&per_page=100`,
+            {
+              headers: githubHeaders,
+              next: {
+                revalidate: 3600,
+              },
+            },
+          );
+
+          if (commitsResponse.ok) {
+            commits = ((await commitsResponse.json()) as unknown[]).length;
+          }
+        } catch (error) {
+          console.error("Could not load commits:", error);
+        }
+
+        return {
+          name: repository.name,
+          fullName: repository.full_name,
+          commits,
+          lastActive: repository.pushed_at,
+          description: repository.description,
+        };
+      }),
+    );
+  } catch (error) {
+    console.error("Could not load repositories:", error);
+    return [];
+  }
+}
+
 function activityLabel(date: string) {
   const daysAgo = Math.max(
     0,
@@ -139,8 +211,8 @@ function activityLabel(date: string) {
   }).format(new Date(date));
 }
 
-function commitLabel(commits: number) {
-  return `${commits} recent ${commits === 1 ? "commit" : "commits"}`;
+function isFresh(date: string) {
+  return Date.now() - new Date(date).getTime() < 7 * 86_400_000;
 }
 
 export default async function Home() {
@@ -149,129 +221,144 @@ export default async function Home() {
   const otherProjects = currentProjects.slice(1);
 
   return (
-    <main className="page">
-      <section className="hero">
-        <div>
-          <p className="eyebrow">aunncodes</p>
-          <h1>Hey!</h1>
+    <Motion>
+      <main className="page">
+        <section className="hero">
+          <div>
+            <p className="eyebrow" data-motion="handle">aunncodes</p>
+            <h1 data-motion="hey">Hey!</h1>
 
-          <p className="intro">
-            I&apos;m Sahil. I&apos;m a backend programmer who likes building games, websites, and Chrome extensions.
-          </p>
-        </div>
-
-        <Image
-          src="/img.png"
-          alt="Picture of me"
-          className="avatar"
-          width={112}
-          height={112}
-          priority
-        />
-      </section>
-
-      <section className="section">
-        <h2>About</h2>
-
-        <p>
-          I always love finding new repositories to contribute to on GitHub, and I also love working on my own random side projects whenever I get time. I code primarily in Python, TypeScript, and C++.
-        </p>
-      </section>
-
-      {focusProject && (
-        <section className="section">
-          <div className="focus-heading">
-            <h2>Currently working on</h2>
-
-            <span className="focus-status">
-              {activityLabel(focusProject.lastActive)}
-            </span>
+            <p className="intro" data-motion="intro">
+              I&apos;m Sahil. I&apos;m a backend programmer who likes building games, websites, and Chrome extensions.
+            </p>
           </div>
 
-          <a
-            className="focus-card"
-            href={`https://github.com/${focusProject.fullName}`}
-            target="_blank"
-            rel="noreferrer"
-          >
-            <div className="focus-content">
-              <h3>{focusProject.name}</h3>
-
-              <p>
-                {focusProject.description ??
-                  "One of my most recently active public projects."}
-              </p>
-            </div>
-
-            <div className="focus-meta">
-              <span>{commitLabel(focusProject.commits)}</span>
-              <span className="focus-link">Open repository ↗</span>
-            </div>
-          </a>
-
-          {otherProjects.length > 0 && (
-            <div className="other-activity">
-              <span>Also active:</span>
-
-              <div className="other-activity-links">
-                {otherProjects.map((project) => (
-                  <a
-                    href={`https://github.com/${project.fullName}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    key={project.fullName}
-                  >
-                    {project.name}
-                  </a>
-                ))}
-              </div>
-            </div>
-          )}
+          <Image
+            src="/img.png"
+            alt="Picture of me"
+            className="avatar"
+            data-motion="avatar"
+            width={112}
+            height={112}
+            priority
+          />
         </section>
-      )}
 
-      <section className="section">
-        <h2>Projects</h2>
+        <section className="section">
+          <h2>About</h2>
 
-        <div className="projects">
-          <a className="project" href="https://github.com/devilExE3/FactoryBuilder" target="_blank" rel="noreferrer">
-            <div>
-              <h3>Factory Builder</h3>
-              <p>A Minecraft Datapack for a fun incremental factory game.</p>
+          <p>
+            I always love finding new repositories to contribute to on GitHub, and I also love working on my own random side projects whenever I get time. I code primarily in Python, TypeScript, and C++.
+          </p>
+        </section>
+
+        {focusProject && (
+          <section className="section">
+            <div className="focus-heading">
+              <h2>Currently working on</h2>
+
+              <span className="focus-status">
+                <span
+                  className={`status-dot${isFresh(focusProject.lastActive) ? " is-fresh" : ""}`}
+                >
+                  {isFresh(focusProject.lastActive) && (
+                    <span className="status-pulse" data-motion="pulse" />
+                  )}
+                </span>
+                {activityLabel(focusProject.lastActive)}
+              </span>
             </div>
 
-            <span>View</span>
-          </a>
+            <a
+              className="focus-card"
+              href={`https://github.com/${focusProject.fullName}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <div className="focus-content">
+                <h3>{focusProject.name}</h3>
 
-          <a className="project" href="https://github.com/aunncodes/TownOfSalem" target="_blank" rel="noreferrer">
-            <div>
-              <h3>Town Of Salem</h3>
-              <p>A recreation of the popular game Town Of Salem, using Python and Node.js.</p>
-            </div>
+                <p>
+                  {focusProject.description ??
+                    "One of my most recently active public projects."}
+                </p>
+              </div>
 
-            <span>View</span>
-          </a>
+              <div className="focus-meta">
+                <span>
+                  <span data-motion="commits" data-value={focusProject.commits}>
+                    {focusProject.commits}
+                  </span>{" "}
+                  recent {focusProject.commits === 1 ? "commit" : "commits"}
+                </span>
+                <span className="focus-link">Open repository ↗</span>
+              </div>
+            </a>
 
-          <a className="project" href="https://github.com/aunncodes/Homebase" target="_blank" rel="noreferrer">
-            <div>
-              <h3>Homebase</h3>
-              <p>A simplistic Chrome extension for a custom new tab page, with a variety of themes and tools.</p>
-            </div>
+            {otherProjects.length > 0 && (
+              <div className="other-activity">
+                <span>Also active:</span>
 
-            <span>View</span>
-          </a>
-        </div>
-      </section>
+                <div className="other-activity-links">
+                  {otherProjects.map((project) => (
+                    <a
+                      href={`https://github.com/${project.fullName}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      key={project.fullName}
+                    >
+                      {project.name}
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+        )}
 
-      <section className="section">
-        <h2>Contact</h2>
+        <section className="section">
+          <h2>Projects</h2>
 
-        <ul className="contact-list">
-          <li>Email me through <a href="mailto:choprasahil.sc@gmail.com" target="_blank">choprasahil.sc@gmail.com</a>.</li>
-          <li>Message me on discord through <a href="https://discord.com/users/682054289031823382" target="_blank" rel="noreferrer">aunn.exe</a>.</li>
-          <li>Find my work on <a href="https://github.com/aunncodes" target="_blank" rel="noreferrer">GitHub</a>.</li>
-        </ul>
-      </section>
-    </main>
+          <div className="projects">
+            <a className="project" data-motion="project" href="https://github.com/devilExE3/FactoryBuilder" target="_blank" rel="noreferrer">
+              <div>
+                <h3>Factory Builder</h3>
+                <p>A Minecraft Datapack for a fun incremental factory game.</p>
+              </div>
+
+              <span>View <span className="arrow" data-motion="arrow">→</span></span>
+            </a>
+
+            <a className="project" data-motion="project" href="https://github.com/aunncodes/TownOfSalem" target="_blank" rel="noreferrer">
+              <div>
+                <h3>Town Of Salem</h3>
+                <p>A recreation of the popular game Town Of Salem, using Python and Node.js.</p>
+              </div>
+
+              <span>View <span className="arrow" data-motion="arrow">→</span></span>
+            </a>
+
+            <a className="project" data-motion="project" href="https://github.com/aunncodes/Homebase" target="_blank" rel="noreferrer">
+              <div>
+                <h3>Homebase</h3>
+                <p>A simplistic Chrome extension for a custom new tab page, with a variety of themes and tools.</p>
+              </div>
+
+              <span>View <span className="arrow" data-motion="arrow">→</span></span>
+            </a>
+          </div>
+        </section>
+
+        <section className="section">
+          <h2>Contact</h2>
+
+          <ul className="contact-list">
+            <li>Email me through <a href="mailto:choprasahil.sc@gmail.com" target="_blank">choprasahil.sc@gmail.com</a>.</li>
+            <li>Message me on discord through <a href="https://discord.com/users/682054289031823382" target="_blank" rel="noreferrer">aunn.exe</a>.</li>
+            <li>Find my work on <a href="https://github.com/aunncodes" target="_blank" rel="noreferrer">GitHub</a>.</li>
+          </ul>
+        </section>
+      </main>
+    </Motion>
   );
 }

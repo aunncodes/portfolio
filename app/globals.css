@@ -104,6 +104,18 @@ h1 {
   letter-spacing: -0.08em;
 }
 
+/* Room for the "y" descender once the letters are wrapped in clip spans. */
+[data-motion="hey"] span {
+  padding-block: 0.06em 0.18em;
+  margin-block: -0.06em -0.18em;
+}
+
+.intro-pending [data-motion="hey"],
+.intro-pending [data-motion="intro"],
+.intro-pending [data-motion="avatar"] {
+  opacity: 0;
+}
+
 .intro {
   max-width: 560px;
   margin: 28px 0 0;
@@ -152,8 +164,31 @@ h1 {
 }
 
 .focus-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   color: var(--muted);
   font-size: 12px;
+}
+
+.status-dot {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #52525b;
+}
+
+.status-dot.is-fresh {
+  background: #4ade80;
+}
+
+.status-pulse {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: inherit;
+  opacity: 0;
 }
 
 .focus-card {
@@ -273,8 +308,13 @@ h1 {
 }
 
 .project span {
+  flex: none;
   color: var(--muted);
   font-size: 14px;
+}
+
+.project .arrow {
+  display: inline-block;
 }
 
 .project:hover {
